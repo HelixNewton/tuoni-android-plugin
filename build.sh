@@ -1,15 +1,23 @@
 #!/bin/bash
 # Build the Tuoni Android Agent APK.
 #
-# Usage:
+# Usage (key already extracted):
 #   ./build.sh --c2 http://192.168.1.100:4444
-#   ./build.sh --c2 http://192.168.1.100:4444 --install [--adb-serial <serial>]
+#
+# Usage (extract key + build in one step):
+#   ./build.sh --c2 http://192.168.1.100:4444 \
+#              --tuoni https://192.168.1.100:8443 \
+#              --user admin --pass PASSWORD
+#
+# Optional:
+#   --install [--adb-serial <serial>]   install + start on a connected device
 #
 # Requirements:
-#   - Android SDK with build-tools 35.0.0 (ANDROID_SDK env var)
-#   - Android NDK 25+ (NDK env var)
-#   - JDK 21 (JAVAC / KEYTOOL env vars)
-#   - Go 1.21+ with GOPATH set up
+#   - Android SDK with build-tools 35.0.0  (ANDROID_SDK env var)
+#   - Android NDK 25+                      (NDK env var)
+#   - JDK 21                               (JAVAC / KEYTOOL env vars)
+#   - Go 1.21+
+#   - Python 3.9+ (only for --tuoni key extraction)
 
 set -e
 
@@ -29,13 +37,19 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 BUILD_DIR=$SCRIPT_DIR/build
 
 C2_URL=""
+TUONI_URL=""
+TUONI_USER="admin"
+TUONI_PASS=""
 DO_INSTALL=0
 ADB_SERIAL=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --c2)        C2_URL="$2";   shift 2 ;;
-    --install)   DO_INSTALL=1;  shift   ;;
+    --c2)         C2_URL="$2";     shift 2 ;;
+    --tuoni)      TUONI_URL="$2";  shift 2 ;;
+    --user)       TUONI_USER="$2"; shift 2 ;;
+    --pass)       TUONI_PASS="$2"; shift 2 ;;
+    --install)    DO_INSTALL=1;    shift   ;;
     --adb-serial) ADB_SERIAL="$2"; shift 2 ;;
     *) echo "Unknown argument: $1"; exit 1 ;;
   esac
@@ -48,6 +62,34 @@ fi
 
 ADB="adb"
 [[ -n "$ADB_SERIAL" ]] && ADB="adb -s $ADB_SERIAL"
+
+# ── Step 1: Extract RSA key (if --tuoni was given) ────────────────────────────
+
+KEY_GO="$SCRIPT_DIR/agent/jni/key.go"
+
+if [[ -n "$TUONI_URL" ]]; then
+  if [[ -z "$TUONI_PASS" ]]; then
+    echo "Error: --pass is required when using --tuoni"
+    exit 1
+  fi
+  echo "[*] Extracting RSA public key from Tuoni server..."
+  python3 "$SCRIPT_DIR/scripts/extract-key.py" \
+    --tuoni "$TUONI_URL" \
+    --user  "$TUONI_USER" \
+    --pass  "$TUONI_PASS" \
+    --c2    "$C2_URL" \
+    --out   "$KEY_GO"
+else
+  # Warn if the key.go still has the placeholder
+  if grep -q "PLACEHOLDER" "$KEY_GO" 2>/dev/null; then
+    echo "Warning: agent/jni/key.go contains a placeholder RSA key."
+    echo "         The built APK will NOT connect to any real Tuoni server."
+    echo "         Run with --tuoni <url> --pass <pass> to extract the real key."
+    echo ""
+  fi
+fi
+
+# ── Step 2: Build ─────────────────────────────────────────────────────────────
 
 echo "[*] C2 URL: $C2_URL"
 echo "[*] Cleaning build dir"

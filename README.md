@@ -47,17 +47,28 @@ export JAVAC=$ANDROID_SDK/../jdk-21.0.11+10/bin/javac
 ### 1 — Add an HTTP/HTTPS listener in Tuoni
 
 Create a listener on your Tuoni server (e.g. `http://192.168.1.100:4444`).
-The agent uses the RSA public key embedded in `agent/agent.go` — this must
-match the key stored in Tuoni's `metadata_key` table for the listener.
-
-> **Replace the RSA key bytes** in `agent/agent.go` with your Tuoni server's
-> actual public key before building. Export it from Tuoni or extract it from
-> the existing agent plugin JAR.
 
 ### 2 — Build the APK
 
+Pass `--tuoni` to extract the server's RSA public key automatically:
+
 ```bash
 chmod +x build.sh
+./build.sh \
+  --c2    http://192.168.1.100:4444 \
+  --tuoni https://192.168.1.100:8443 \
+  --user  admin \
+  --pass  PASSWORD
+```
+
+The script downloads a temporary Linux payload, extracts the 294-byte PKIX
+RSA-2048 key from the ELF binary, writes it to `agent/jni/key.go`, then
+compiles and signs the APK.
+
+**If you already have the key** (or want to set it manually), edit
+`agent/jni/key.go` and run without `--tuoni`:
+
+```bash
 ./build.sh --c2 http://192.168.1.100:4444
 ```
 
