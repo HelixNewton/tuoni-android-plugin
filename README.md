@@ -54,8 +54,10 @@ cp server/tuoni-plugin-android-payload.jar tuoni/plugins/server/
 ```
 
 This registers **Android** (ARM64 ELF) and **Android APK** payload types in the Tuoni UI.
-Tuoni can then generate APKs directly — the JAR patches your listener's C2 address and RSA key
-into the bundled template at generation time.
+
+> **Note:** The bundled APK template has a placeholder C2 URL and will not connect to your
+> listener out of the box. Use `build.sh` (Step 2) to compile a working APK with your C2
+> address and RSA key embedded at build time.
 
 ### 1 — Add an HTTP/HTTPS listener in Tuoni
 
