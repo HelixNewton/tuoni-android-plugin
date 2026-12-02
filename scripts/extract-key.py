@@ -183,31 +183,41 @@ def pick_linux_listener(client: TuoniClient) -> int | None:
     return None
 
 
-def pick_linux_template(client: TuoniClient) -> str | None:
-    """Return a template ID suitable for a Linux x64 EXECUTABLE payload."""
-    templates = client.get("/api/v1/payload-templates")
-    if not templates:
-        return None
-    # Prefer templates whose name/alias suggests Linux
-    candidates = []
-    if isinstance(templates, list):
-        for t in templates:
-            tid = t.get("id") or t.get("templateId") or t.get("alias") or ""
-            name = str(t.get("name", "") or t.get("alias", "") or tid).lower()
-            if "linux" in name and "arm" not in name:
-                candidates.append(str(tid))
-        if candidates:
-            return candidates[0]
-        # Fallback: first template
-        t = templates[0]
-        return str(t.get("id") or t.get("alias") or t.get("templateId", ""))
-    if isinstance(templates, dict):
-        for key, val in templates.items():
-            name = str(val.get("name", key) if isinstance(val, dict) else val).lower()
-            if "linux" in name and "arm" not in name:
-                return key
-        return next(iter(templates))
-    return None
+FALLBACK_LINUX_TEMPLATE = "shelldot.payload.linux-x64"
+
+
+def pick_linux_template(client: TuoniClient) -> str:
+    """Return a template ID suitable for a Linux x64 EXECUTABLE payload.
+
+    Tuoni 0.14.1 does not expose /api/v1/payload-templates; fall back to the
+    well-known qualifiedName for the built-in Linux x64 payload type.
+    """
+    try:
+        templates = client.get("/api/v1/payload-templates")
+    except Exception:
+        templates = None
+
+    if templates:
+        candidates = []
+        if isinstance(templates, list):
+            for t in templates:
+                tid = t.get("id") or t.get("templateId") or t.get("alias") or ""
+                name = str(t.get("name", "") or t.get("alias", "") or tid).lower()
+                if "linux" in name and "arm" not in name:
+                    candidates.append(str(tid))
+            if candidates:
+                return candidates[0]
+            t = templates[0]
+            return str(t.get("id") or t.get("alias") or t.get("templateId", ""))
+        if isinstance(templates, dict):
+            for key, val in templates.items():
+                name = str(val.get("name", key) if isinstance(val, dict) else val).lower()
+                if "linux" in name and "arm" not in name:
+                    return key
+            return next(iter(templates))
+
+    print(f"    /api/v1/payload-templates unavailable — using fallback: {FALLBACK_LINUX_TEMPLATE}")
+    return FALLBACK_LINUX_TEMPLATE
 
 
 def main() -> None:
