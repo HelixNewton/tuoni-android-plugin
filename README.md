@@ -44,6 +44,19 @@ export JAVAC=$ANDROID_SDK/../jdk-21.0.11+10/bin/javac
 
 ## Setup
 
+### 0 — Install the server plugin
+
+Drop the JAR into Tuoni's plugin directory and restart Tuoni:
+
+```bash
+cp server/tuoni-plugin-android-payload.jar tuoni/plugins/server/
+# restart Tuoni
+```
+
+This registers **Android** (ARM64 ELF) and **Android APK** payload types in the Tuoni UI.
+Tuoni can then generate APKs directly — the JAR patches your listener's C2 address and RSA key
+into the bundled template at generation time.
+
 ### 1 — Add an HTTP/HTTPS listener in Tuoni
 
 Create a listener on your Tuoni server (e.g. `http://192.168.1.100:4444`).
@@ -102,12 +115,15 @@ Expected output: `uid=... (shell) gid=...`
 ## Project layout
 
 ```
-tuoni-android-agent/
+tuoni-android-plugin/
+├── server/
+│   └── tuoni-plugin-android-payload.jar   # Tuoni server plugin (drop into plugins/server/)
 ├── agent/                        # Go source
 │   ├── agent.go                  # C2 protocol, beacon loop, command handler
 │   ├── go.mod
 │   └── jni/
-│       └── agent_jni.go          # JNI_OnLoad — starts agent goroutine
+│       ├── agent_jni.go          # JNI_OnLoad — starts agent goroutine
+│       └── key.go                # Generated: rsaPubKeyDER + serverURL (via extract-key.py)
 ├── apk/                          # Android harness
 │   ├── AndroidManifest.xml
 │   └── src/com/system/service/
@@ -116,6 +132,9 @@ tuoni-android-agent/
 │       └── BootReceiver.java     # Persistence on boot
 ├── plugin/
 │   └── android-agent.yml        # Tuoni client launcher plugin
+├── scripts/
+│   └── extract-key.py           # Extracts RSA public key from live Tuoni server
+├── demo/                         # Screenshots
 ├── build.sh                      # One-step build script
 └── LICENSE
 ```
