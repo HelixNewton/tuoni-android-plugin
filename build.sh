@@ -1,13 +1,16 @@
 #!/bin/bash
 # Build the Tuoni Android Agent APK.
 #
-# Usage (key already extracted):
-#   ./build.sh --c2 http://192.168.1.100:4444
+# Usage (fully automatic — C2 URL and RSA key pulled from Tuoni):
+#   ./build.sh --tuoni https://192.168.1.100:8443 --user admin --pass PASSWORD
 #
-# Usage (extract key + build in one step):
+# Usage (explicit C2 URL):
 #   ./build.sh --c2 http://192.168.1.100:4444 \
 #              --tuoni https://192.168.1.100:8443 \
 #              --user admin --pass PASSWORD
+#
+# Usage (key already extracted, C2 URL known):
+#   ./build.sh --c2 http://192.168.1.100:4444
 #
 # Optional:
 #   --install [--adb-serial <serial>]   install + start on a connected device
@@ -55,8 +58,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$C2_URL" ]]; then
-  echo "Error: --c2 <url> is required (e.g. http://192.168.1.100:4444)"
+if [[ -z "$C2_URL" && -z "$TUONI_URL" ]]; then
+  echo "Error: provide --c2 <url>, or --tuoni <url> so the C2 address is auto-detected from Tuoni."
   exit 1
 fi
 
@@ -73,12 +76,19 @@ if [[ -n "$TUONI_URL" ]]; then
     exit 1
   fi
   echo "[*] Extracting RSA public key from Tuoni server..."
-  python3 "$SCRIPT_DIR/scripts/extract-key.py" \
-    --tuoni "$TUONI_URL" \
-    --user  "$TUONI_USER" \
-    --pass  "$TUONI_PASS" \
-    --c2    "$C2_URL" \
-    --out   "$KEY_GO"
+  EXTRACT_ARGS=(--tuoni "$TUONI_URL" --user "$TUONI_USER" --pass "$TUONI_PASS" --out "$KEY_GO")
+  [[ -n "$C2_URL" ]] && EXTRACT_ARGS+=(--c2 "$C2_URL")
+  python3 "$SCRIPT_DIR/scripts/extract-key.py" "${EXTRACT_ARGS[@]}"
+  # If --c2 was not set, read back the auto-detected URL written into key.go
+  if [[ -z "$C2_URL" ]]; then
+    C2_URL=$(python3 -c "
+import ast, re, sys
+src = open('$KEY_GO').read()
+m = re.search(r'var serverURL\s*=\s*\"([^\"]+)\"', src)
+print(m.group(1) if m else '')
+")
+    echo "[*] Using auto-detected C2 URL: $C2_URL"
+  fi
 else
   # Warn if the key.go still has the placeholder
   if grep -q "PLACEHOLDER" "$KEY_GO" 2>/dev/null; then
